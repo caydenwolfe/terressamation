@@ -1108,7 +1108,17 @@ function exportNodeSpec(node: WorkflowNode): ExportSpec {
     case 'logic.lookup':
     case 'logic.timeWindow':
     case 'logic.topPerGroup':
-    case 'logic.firstValue': {
+    case 'logic.firstValue':
+    case 'logic.pick':
+    case 'core.units':
+    case 'core.dateDiff':
+    case 'core.timeZone':
+    case 'core.extractInfo':
+    case 'core.priceCalc':
+    case 'core.recipeScale':
+    case 'core.cleanText':
+    case 'core.textStats':
+    case 'core.tally': {
       const label = getNodeType(node.type)?.label ?? node.type;
       return {
         type: 'n8n-nodes-base.code',

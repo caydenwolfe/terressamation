@@ -1324,6 +1324,43 @@ export const NODE_TYPES: NodeTypeDef[] = [
     aliases: ['first value', 'coalesce', 'fallback', 'default', 'first', 'or', 'empty', 'missing', 'pick'],
     outputHint: 'Each item with the first non-empty value in outputField, or null when all are empty.',
   },
+  {
+    type: 'logic.pick',
+    label: 'Random Picker',
+    category: 'logic',
+    description: 'Pick random items from the incoming list.',
+    icon: 'ListChecks',
+    accent: 'amber',
+    inputs: [{ id: 'main', label: 'Candidates' }],
+    outputs: [{ id: 'main', label: 'Picked' }],
+    fields: [
+      {
+        key: 'count',
+        label: 'How many to pick',
+        type: 'number',
+        defaultValue: 1,
+        help: 'A whole number from 1 to 50. Each input item is one choice, so use Split Out first to turn a list into items. When No repeats is on and you ask for more items than the list has, you get the whole list in random order.',
+      },
+      {
+        key: 'unique',
+        label: 'No repeats',
+        type: 'boolean',
+        defaultValue: true,
+        help: 'When on, each picked item appears at most once. Turn it off to allow the same item more than once.',
+      },
+      {
+        key: 'seed',
+        label: 'Repeatable key (optional)',
+        type: 'text',
+        defaultValue: '',
+        placeholder: 'friday-dinner',
+        help: 'Add text to get the same picks every time for the same list. Leave blank for true random picks.',
+      },
+    ],
+    defaults: { count: 1, unique: true, seed: '' },
+    aliases: ['random', 'pick', 'choose', 'shuffle', 'draw', 'raffle', 'winner', 'lottery', 'dinner', 'chore'],
+    outputHint: 'Randomly chosen items from the input list, unchanged.',
+  },
 
   /* -------------------------------- Core -------------------------------- */
   {
@@ -2106,6 +2143,428 @@ export const NODE_TYPES: NodeTypeDef[] = [
     defaults: { operation: 'format', value: '{{ $now }}', format: 'YYYY-MM-DD HH:mm', amount: 1, unit: 'days', outputField: 'date' },
     aliases: ['date', 'time', 'now', 'today', 'schedule', 'format'],
     outputHint: 'Input item plus config.outputField (default: date).',
+  },
+  {
+    type: 'core.units',
+    label: 'Unit Converter',
+    category: 'core',
+    description: 'Convert common units for cooking, travel, and home.',
+    icon: 'Calculator',
+    accent: 'teal',
+    inputs: [{ id: 'main', label: 'Input' }],
+    outputs: [{ id: 'main', label: 'Converted' }],
+    fields: [
+      {
+        key: 'value',
+        label: 'Value to convert',
+        type: 'text',
+        defaultValue: '{{ $json.value }}',
+        placeholder: '{{ $json.value }}',
+        help: 'A number or an expression that returns one, like 350 or {{ $json.amount }}.',
+      },
+      {
+        key: 'preset',
+        label: 'Conversion',
+        type: 'select',
+        options: [
+          { label: '°F to °C', value: 'f-to-c' },
+          { label: '°C to °F', value: 'c-to-f' },
+          { label: 'Kilometers to miles', value: 'km-to-mi' },
+          { label: 'Miles to kilometers', value: 'mi-to-km' },
+          { label: 'Meters to feet', value: 'm-to-ft' },
+          { label: 'Feet to meters', value: 'ft-to-m' },
+          { label: 'Centimeters to inches', value: 'cm-to-in' },
+          { label: 'Inches to centimeters', value: 'in-to-cm' },
+          { label: 'Kilograms to pounds', value: 'kg-to-lb' },
+          { label: 'Pounds to kilograms', value: 'lb-to-kg' },
+          { label: 'Ounces to grams', value: 'oz-to-g' },
+          { label: 'Grams to ounces', value: 'g-to-oz' },
+          { label: 'Liters to US gallons', value: 'l-to-gal' },
+          { label: 'US gallons to liters', value: 'gal-to-l' },
+          { label: 'US cups to milliliters', value: 'cups-to-ml' },
+          { label: 'Milliliters to US cups', value: 'ml-to-cups' },
+          { label: 'Tablespoons to milliliters', value: 'tbsp-to-ml' },
+          { label: 'Teaspoons to milliliters', value: 'tsp-to-ml' },
+          { label: 'Milliliters to tablespoons', value: 'ml-to-tbsp' },
+          { label: 'Milliliters to teaspoons', value: 'ml-to-tsp' },
+        ],
+        defaultValue: 'cups-to-ml',
+      },
+      {
+        key: 'decimals',
+        label: 'Decimal places',
+        type: 'number',
+        defaultValue: 2,
+        help: 'Round the result to 0 to 6 decimal places.',
+      },
+      {
+        key: 'outputField',
+        label: 'Output field',
+        type: 'text',
+        defaultValue: 'result',
+        help: 'Each item keeps its fields and gets the converted number in this field. The target unit is stored in unit.',
+      },
+    ],
+    defaults: { value: '{{ $json.value }}', preset: 'cups-to-ml', decimals: 2, outputField: 'result' },
+    aliases: ['convert', 'conversion', 'cups', 'ml', 'temperature', 'fahrenheit', 'celsius', 'km', 'miles', 'kg', 'pounds', 'inches', 'cm', 'liters', 'gallons', 'ounces', 'grams', 'recipe', 'measurement'],
+    outputHint: 'Each item with the converted number in outputField and the target unit in unit.',
+  },
+  {
+    type: 'core.dateDiff',
+    label: 'Date Difference',
+    category: 'core',
+    description: 'Count days and weekdays between two dates.',
+    icon: 'CalendarRange',
+    accent: 'teal',
+    inputs: [{ id: 'main', label: 'Input' }],
+    outputs: [{ id: 'main', label: 'Result' }],
+    fields: [
+      {
+        key: 'from',
+        label: 'Start date',
+        type: 'text',
+        defaultValue: '{{ $now }}',
+        placeholder: '{{ $now }}',
+        help: 'A date or date and time, or a field like {{ $json.startDate }}.',
+      },
+      {
+        key: 'to',
+        label: 'End date',
+        type: 'text',
+        defaultValue: '{{ $json.dueDate }}',
+        placeholder: '{{ $json.dueDate }}',
+        help: 'The date to count to. Use a later date for a countdown or an earlier date for days since.',
+      },
+      {
+        key: 'timezone',
+        label: 'Timezone',
+        type: 'text',
+        defaultValue: '',
+        placeholder: 'America/New_York',
+        advanced: true,
+        help: 'An IANA timezone name for calendar days. Leave blank to use the workflow timezone, then UTC.',
+      },
+      {
+        key: 'outputField',
+        label: 'Output field',
+        type: 'text',
+        defaultValue: 'difference',
+        help: 'Each item keeps its fields and gets the result object in this field.',
+      },
+    ],
+    defaults: { from: '{{ $now }}', to: '{{ $json.dueDate }}', timezone: '', outputField: 'difference' },
+    aliases: ['days between', 'date difference', 'countdown', 'days until', 'age', 'deadline', 'due date', 'business days', 'weekdays', 'how long'],
+    outputHint: 'Each item with { days, businessDays, label } in outputField.',
+  },
+  {
+    type: 'core.timeZone',
+    label: 'Time Zone Convert',
+    category: 'core',
+    description: 'Show a date and time in another time zone.',
+    icon: 'Globe',
+    accent: 'teal',
+    inputs: [{ id: 'main', label: 'Input' }],
+    outputs: [{ id: 'main', label: 'Converted' }],
+    fields: [
+      {
+        key: 'value',
+        label: 'Date and time',
+        type: 'text',
+        defaultValue: '{{ $now }}',
+        placeholder: '2027-03-10 15:00',
+        help: 'A date and time, or a field. Text without an offset is read in the From time zone.',
+      },
+      {
+        key: 'fromZone',
+        label: 'From time zone',
+        type: 'text',
+        defaultValue: 'America/New_York',
+        placeholder: 'America/New_York',
+        help: 'An IANA time zone name, like America/New_York, Europe/Paris, or UTC.',
+      },
+      {
+        key: 'toZone',
+        label: 'To time zone',
+        type: 'text',
+        defaultValue: 'Europe/Paris',
+        placeholder: 'Europe/Paris',
+        help: 'An IANA time zone name to show the time in.',
+      },
+      {
+        key: 'format',
+        label: 'Format',
+        type: 'text',
+        defaultValue: 'YYYY-MM-DD HH:mm',
+        help: 'Tokens: YYYY, MM, DD, HH, mm, ss.',
+      },
+      {
+        key: 'outputField',
+        label: 'Output field',
+        type: 'text',
+        defaultValue: 'localTime',
+        help: 'Each item keeps its fields and gets the converted time in this field.',
+      },
+    ],
+    defaults: { value: '{{ $now }}', fromZone: 'America/New_York', toZone: 'Europe/Paris', format: 'YYYY-MM-DD HH:mm', outputField: 'localTime' },
+    aliases: ['timezone', 'time zone', 'convert time', 'utc', 'gmt', 'meeting', 'travel', 'local time', 'clock'],
+    outputHint: 'Each item with the converted date and time in outputField.',
+  },
+  {
+    type: 'core.extractInfo',
+    label: 'Find Details',
+    category: 'core',
+    description: 'Pull emails, phone numbers, links, amounts, or dates from text.',
+    icon: 'ScanText',
+    accent: 'teal',
+    inputs: [{ id: 'main', label: 'Input' }],
+    outputs: [{ id: 'main', label: 'Result' }],
+    fields: [
+      {
+        key: 'text',
+        label: 'Text to search',
+        type: 'textarea',
+        rows: 4,
+        defaultValue: '{{ $json.text }}',
+        placeholder: '{{ $json.text }}',
+        help: 'Paste text or use a field. Works for messages, invoices, and web pages.',
+      },
+      {
+        key: 'find',
+        label: 'What to find',
+        type: 'select',
+        options: [
+          { label: 'Email addresses', value: 'emails' },
+          { label: 'Phone numbers', value: 'phones' },
+          { label: 'Web links', value: 'links' },
+          { label: 'Money amounts', value: 'amounts' },
+          { label: 'Dates', value: 'dates' },
+        ],
+        defaultValue: 'emails',
+      },
+      {
+        key: 'outputField',
+        label: 'Output field',
+        type: 'text',
+        defaultValue: 'found',
+        help: 'Each item keeps its fields and gets the list of matches in this field.',
+      },
+    ],
+    defaults: { text: '{{ $json.text }}', find: 'emails', outputField: 'found' },
+    aliases: ['extract', 'find', 'email', 'phone', 'link', 'url', 'amount', 'price', 'date', 'details', 'parse text', 'copy details', 'regex'],
+    outputHint: 'Each item with a list of unique matches (up to 50) in outputField, or an empty list when nothing matches.',
+  },
+  {
+    type: 'core.priceCalc',
+    label: 'Price & Split',
+    category: 'core',
+    description: 'Apply discount, tax, and tip, then split a bill.',
+    icon: 'CreditCard',
+    accent: 'teal',
+    inputs: [{ id: 'main', label: 'Input' }],
+    outputs: [{ id: 'main', label: 'Calculated' }],
+    fields: [
+      {
+        key: 'amount',
+        label: 'Amount',
+        type: 'text',
+        defaultValue: '{{ $json.amount }}',
+        placeholder: '80',
+        help: 'The starting price or bill amount, like 80 or $1,234.50.',
+      },
+      {
+        key: 'discountPercent',
+        label: 'Discount %',
+        type: 'number',
+        defaultValue: 0,
+        help: '0 to 100. Leave 0 for no discount.',
+      },
+      {
+        key: 'taxPercent',
+        label: 'Tax %',
+        type: 'number',
+        defaultValue: 0,
+        help: '0 to 100. Tax applies after the discount.',
+      },
+      {
+        key: 'tipPercent',
+        label: 'Tip %',
+        type: 'number',
+        defaultValue: 0,
+        help: '0 to 100. Tip is calculated on the discounted amount, not on tax.',
+      },
+      {
+        key: 'people',
+        label: 'Split between',
+        type: 'number',
+        defaultValue: 1,
+        help: 'A whole number from 1 to 10,000.',
+      },
+      {
+        key: 'outputField',
+        label: 'Output field',
+        type: 'text',
+        defaultValue: 'price',
+        help: 'Each item keeps its fields and gets the result object in this field.',
+      },
+    ],
+    defaults: { amount: '{{ $json.amount }}', discountPercent: 0, taxPercent: 0, tipPercent: 0, people: 1, outputField: 'price' },
+    aliases: ['tip', 'bill', 'split', 'discount', 'tax', 'total', 'price', 'receipt', 'restaurant', 'cost', 'money', 'budget'],
+    outputHint: 'Each item with { amount, discount, tax, tip, total, perPerson, people } in outputField.',
+  },
+  {
+    type: 'core.recipeScale',
+    label: 'Recipe Scaler',
+    category: 'core',
+    description: 'Scale ingredient amounts to a new serving count.',
+    icon: 'NotebookPen',
+    accent: 'teal',
+    inputs: [{ id: 'main', label: 'Input' }],
+    outputs: [{ id: 'main', label: 'Scaled' }],
+    fields: [
+      {
+        key: 'ingredients',
+        label: 'Ingredients',
+        type: 'textarea',
+        rows: 5,
+        defaultValue: '1 1/2 cups flour\n2 eggs\n1/2 tsp salt\n1 cup milk',
+        help: 'One ingredient per line. Numbers, fractions, mixed numbers like 1 1/2, and symbols like ½ at the start of a line are scaled.',
+      },
+      {
+        key: 'fromServings',
+        label: 'Current servings',
+        type: 'number',
+        defaultValue: 4,
+        help: 'The serving count the recipe is written for.',
+      },
+      {
+        key: 'toServings',
+        label: 'New servings',
+        type: 'number',
+        defaultValue: 6,
+        help: 'The serving count you want.',
+      },
+      {
+        key: 'outputField',
+        label: 'Output field',
+        type: 'text',
+        defaultValue: 'ingredients',
+        help: 'Each item keeps its fields and gets the scaled ingredient text in this field.',
+      },
+    ],
+    defaults: { ingredients: '1 1/2 cups flour\n2 eggs\n1/2 tsp salt\n1 cup milk', fromServings: 4, toServings: 6, outputField: 'ingredients' },
+    aliases: ['recipe', 'servings', 'cooking', 'baking', 'scale', 'fractions', 'ingredients', 'dinner', 'meal'],
+    outputHint: 'Each item with the scaled ingredient list in outputField.',
+  },
+  {
+    type: 'core.cleanText',
+    label: 'Tidy Text',
+    category: 'core',
+    description: 'Fix spacing, quotes, and case in copied text.',
+    icon: 'Type',
+    accent: 'teal',
+    inputs: [{ id: 'main', label: 'Input' }],
+    outputs: [{ id: 'main', label: 'Cleaned' }],
+    fields: [
+      {
+        key: 'operation',
+        label: 'Operation',
+        type: 'select',
+        options: [
+          { label: 'Tidy spaces, quotes, and line breaks', value: 'tidy' },
+          { label: 'Title Case (capitalize main words)', value: 'titleCase' },
+          { label: 'Sentence case', value: 'sentenceCase' },
+          { label: 'URL slug', value: 'slug' },
+        ],
+        defaultValue: 'tidy',
+      },
+      {
+        key: 'text',
+        label: 'Text',
+        type: 'textarea',
+        rows: 4,
+        defaultValue: '{{ $json.text }}',
+        placeholder: '{{ $json.text }}',
+        help: 'Paste text or use a field like {{ $json.message }}.',
+      },
+      {
+        key: 'outputField',
+        label: 'Output field',
+        type: 'text',
+        defaultValue: 'cleaned',
+        help: 'Each item keeps its fields and gets the cleaned text in this field.',
+      },
+    ],
+    defaults: { operation: 'tidy', text: '{{ $json.text }}', outputField: 'cleaned' },
+    aliases: ['clean', 'tidy', 'title case', 'sentence case', 'slug', 'spacing', 'quotes', 'copy paste', 'format text'],
+    outputHint: 'Each item with the cleaned text in outputField.',
+  },
+  {
+    type: 'core.textStats',
+    label: 'Text Stats',
+    category: 'core',
+    description: 'Count words, characters, and reading time.',
+    icon: 'FileText',
+    accent: 'teal',
+    inputs: [{ id: 'main', label: 'Input' }],
+    outputs: [{ id: 'main', label: 'Stats' }],
+    fields: [
+      {
+        key: 'text',
+        label: 'Text',
+        type: 'textarea',
+        rows: 4,
+        defaultValue: '{{ $json.text }}',
+        placeholder: '{{ $json.text }}',
+        help: 'Paste text or use a field like {{ $json.message }}.',
+      },
+      {
+        key: 'outputField',
+        label: 'Output field',
+        type: 'text',
+        defaultValue: 'stats',
+        help: 'Each item keeps its fields and gets the counts in this field.',
+      },
+    ],
+    defaults: { text: '{{ $json.text }}', outputField: 'stats' },
+    aliases: ['word count', 'words', 'characters', 'reading time', 'length', 'count words', 'essay', 'post', 'stats', 'text'],
+    outputHint: 'Each item with { characters, charactersNoSpaces, words, sentences, paragraphs, readingMinutes } in outputField.',
+  },
+  {
+    type: 'core.tally',
+    label: 'Count Repeats',
+    category: 'core',
+    description: 'Count how often each value appears in a list.',
+    icon: 'List',
+    accent: 'teal',
+    inputs: [{ id: 'main', label: 'Input' }],
+    outputs: [{ id: 'main', label: 'Counts' }],
+    fields: [
+      {
+        key: 'field',
+        label: 'Value to count',
+        type: 'text',
+        defaultValue: '{{ $json.value }}',
+        placeholder: '{{ $json.value }}',
+        help: 'A field or value from each item, like {{ $json.item }}. A list value counts each entry.',
+      },
+      {
+        key: 'ignoreCase',
+        label: 'Ignore capital letters',
+        type: 'boolean',
+        defaultValue: true,
+        help: 'When on, Milk and milk count as the same value.',
+      },
+      {
+        key: 'max',
+        label: 'Most values to keep',
+        type: 'number',
+        defaultValue: 10,
+        help: 'Use 0 to keep every value. Higher counts come first.',
+      },
+    ],
+    defaults: { field: '{{ $json.value }}', ignoreCase: true, max: 10 },
+    aliases: ['count', 'tally', 'frequency', 'how many', 'votes', 'poll', 'repeats', 'duplicates', 'shopping list', 'inventory'],
+    outputHint: 'One item per distinct value with value, count, and percent, sorted by count.',
   },
   {
     type: 'core.crypto',
@@ -3146,6 +3605,10 @@ export function describeNode(node: Pick<WorkflowNode, 'type' | 'config' | 'custo
       return `Top ${Number(c.max ?? 1)} per ${clip(c.groupBy || 'all items', 28)}`;
     case 'logic.firstValue':
       return `First ${clip(c.first || 'value', 26)} → ${clip(c.outputField || 'value', 16)}`;
+    case 'logic.pick': {
+      const count = Math.max(1, Number(c.count ?? 1) || 1);
+      return `Pick ${count} random item${count === 1 ? '' : 's'}${c.unique === false ? ' (repeats)' : ''}`;
+    }
     case 'core.http':
       return `${String(c.method ?? 'GET')} ${clip(c.url, 32)}`;
     case 'core.set': {
@@ -3198,6 +3661,33 @@ export function describeNode(node: Pick<WorkflowNode, 'type' | 'config' | 'custo
       if (op === 'add') return `${Number(c.amount ?? 1) >= 0 ? 'Add' : 'Subtract'} ${Math.abs(Number(c.amount ?? 1))} ${clip(c.unit || 'days', 10)}`;
       return `Format ${clip(c.format || 'ISO', 24)}`;
     }
+    case 'core.units':
+      return `Convert ${clip(c.value || 'value', 18)} · ${clip(c.preset || 'cups-to-ml', 16)}`;
+    case 'core.dateDiff':
+      return `Days from ${clip(c.from || 'start', 16)} to ${clip(c.to || 'end', 16)}`;
+    case 'core.timeZone':
+      return `${clip(c.fromZone || 'UTC', 16)} → ${clip(c.toZone || 'UTC', 16)}`;
+    case 'core.extractInfo':
+      return `Find ${clip(c.find || 'emails', 14)} → ${clip(c.outputField || 'found', 14)}`;
+    case 'core.priceCalc':
+      return `Total ${clip(c.amount || 'amount', 20)} · split ${Math.max(1, Number(c.people ?? 1) || 1)}`;
+    case 'core.recipeScale':
+      return `${Number(c.fromServings ?? 4)} → ${Number(c.toServings ?? 6)} servings`;
+    case 'core.cleanText': {
+      const labels: Record<string, string> = {
+        tidy: 'Tidy text',
+        titleCase: 'Title Case',
+        sentenceCase: 'Sentence case',
+        slug: 'URL slug',
+      };
+      const op = String(c.operation ?? 'tidy');
+      const label = Object.prototype.hasOwnProperty.call(labels, op) ? labels[op] : 'Tidy text';
+      return `${label} → ${clip(c.outputField || 'cleaned', 16)}`;
+    }
+    case 'core.textStats':
+      return `Words and reading time → ${clip(c.outputField || 'stats', 16)}`;
+    case 'core.tally':
+      return `Count ${clip(c.field || 'values', 22)} · top ${Number(c.max ?? 10)}`;
     case 'core.crypto': {
       const op = String(c.operation ?? 'hash');
       if (op === 'uuid') return 'Generate UUID';

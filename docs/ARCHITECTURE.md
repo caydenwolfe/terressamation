@@ -35,6 +35,7 @@ Express 5 server (server/index.ts, server/app.ts)
 | `shared/schedule.ts` | Schedule config, cron parser (5 or 6 fields, lists/ranges/steps/names), timezone-aware next-run math with DST handling |
 | `shared/lint.ts` | Workflow linter and preflight rules shared by the builder Checks panel |
 | `shared/markdown.ts` | Safe Markdown to HTML and HTML to Markdown conversion used by the Markdown node |
+| `shared/everyday-*.ts` | Offline helpers for everyday nodes: unit and recipe conversions, price and tally math, text cleanup/extraction/stats, date and time zone math, and seeded or secure random picks |
 | `shared/webhook-log.ts` | Webhook log entry types, redaction for headers/query/body, normalization, caps, and filters shared by server and browser |
 | `shared/audit-log.ts` | Audit log entry types, event/outcome/actor lists, text masking, normalization, 1,000-entry cap, and filters shared by server and browser |
 | `server/engine.ts` | Item-array DAG runner and node handlers, including Stop and Error, GraphQL Request, and Markdown |

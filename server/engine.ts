@@ -44,6 +44,11 @@ import { parseJsonSchema, prepareJsonSchemaValue, validateJsonSchema } from '../
 import { diffText } from '../shared/text-diff';
 import { buildYaml, parseYaml } from '../shared/yaml';
 import { parseJsonLines, stringifyJsonLines } from '../shared/jsonl';
+import { convertUnit, scaleRecipe } from '../shared/everyday-units';
+import { computePrice, tallyValues } from '../shared/everyday-money';
+import { cleanText, extractDetails, textStats } from '../shared/everyday-text';
+import { convertTimeZone, dateDifference } from '../shared/everyday-dates';
+import { pickItems } from '../shared/everyday-random';
 import {
   createExpressionContext,
   isPlainObject,
@@ -2483,6 +2488,14 @@ async function executeNode(state: RunState): Promise<ItemsByHandle> {
       return { main: output };
     }
 
+    case 'logic.pick': {
+      const count = configValue(state, 'count') ?? 1;
+      const unique = cfgBool(state, 'unique', true);
+      const seed = configValue(state, 'seed') ?? '';
+      const picked = pickItems(inputItems, { count, unique, seed });
+      return { main: picked.map((item) => ({ json: { ...item.json } })) };
+    }
+
     case 'core.set': {
       const includeOther = cfgBool(state, 'includeOtherFields', true);
       let rawFields: unknown = configValue(state, 'fields');
@@ -3333,6 +3346,156 @@ async function executeNode(state: RunState): Promise<ItemsByHandle> {
         output.push({ json: { ...item.json, [outputKey]: result } });
       }
       return { main: output };
+    }
+
+    case 'core.units': {
+      const preset = cfgString(state, 'preset', 'cups-to-ml');
+      const decimals = cfgNumber(state, 'decimals', 2);
+      const valueRaw = configValue(state, 'value') ?? '';
+      const outputKey = outField(state, 'result');
+      const output: Item[] = [];
+      for (let i = 0; i < inputItems.length; i += 1) {
+        const item = inputItems[i];
+        const converted = convertUnit(preset, resolveValue(valueRaw, ctxFor(state, item, i)), decimals);
+        // Write the unit first so an outputField named "unit" keeps the converted number.
+        output.push({ json: { ...item.json, unit: converted.toUnit, [outputKey]: converted.result } });
+      }
+      return { main: output };
+    }
+
+    case 'core.dateDiff': {
+      const fromRaw = configValue(state, 'from') ?? '{{ $now }}';
+      const toRaw = configValue(state, 'to') ?? '';
+      const explicitZone = cfgString(state, 'timezone', '').trim();
+      const workflowZoneRaw = state.workflow.settings?.timezone;
+      const workflowZone =
+        typeof workflowZoneRaw === 'string' && workflowZoneRaw.trim() && isValidTimeZone(workflowZoneRaw.trim())
+          ? workflowZoneRaw.trim()
+          : '';
+      const zone = explicitZone || workflowZone;
+      const outputKey = outField(state, 'difference');
+      const output: Item[] = [];
+      for (let i = 0; i < inputItems.length; i += 1) {
+        const item = inputItems[i];
+        const ctx = ctxFor(state, item, i);
+        const diff = dateDifference(resolveValue(fromRaw, ctx), resolveValue(toRaw, ctx), zone);
+        output.push({ json: { ...item.json, [outputKey]: diff } });
+      }
+      return { main: output };
+    }
+
+    case 'core.timeZone': {
+      const valueRaw = configValue(state, 'value') ?? '';
+      const fromZoneRaw = configValue(state, 'fromZone') ?? '';
+      const toZoneRaw = configValue(state, 'toZone') ?? '';
+      const formatRaw = configValue(state, 'format') ?? 'YYYY-MM-DD HH:mm';
+      const outputKey = outField(state, 'localTime');
+      const output: Item[] = [];
+      for (let i = 0; i < inputItems.length; i += 1) {
+        const item = inputItems[i];
+        const ctx = ctxFor(state, item, i);
+        const converted = convertTimeZone(
+          resolveValue(valueRaw, ctx),
+          resolveText(fromZoneRaw, ctx),
+          resolveText(toZoneRaw, ctx),
+          resolveText(formatRaw, ctx),
+        );
+        output.push({ json: { ...item.json, [outputKey]: converted } });
+      }
+      return { main: output };
+    }
+
+    case 'core.extractInfo': {
+      const kind = cfgString(state, 'find', 'emails');
+      const textRaw = configValue(state, 'text') ?? '';
+      const outputKey = outField(state, 'found');
+      const output: Item[] = [];
+      for (let i = 0; i < inputItems.length; i += 1) {
+        const item = inputItems[i];
+        const found = extractDetails(kind, resolveValue(textRaw, ctxFor(state, item, i)));
+        output.push({ json: { ...item.json, [outputKey]: found } });
+      }
+      return { main: output };
+    }
+
+    case 'core.priceCalc': {
+      const amountRaw = configValue(state, 'amount') ?? '';
+      const discountPercent = configValue(state, 'discountPercent') ?? 0;
+      const taxPercent = configValue(state, 'taxPercent') ?? 0;
+      const tipPercent = configValue(state, 'tipPercent') ?? 0;
+      const people = configValue(state, 'people') ?? 1;
+      const outputKey = outField(state, 'price');
+      const output: Item[] = [];
+      for (let i = 0; i < inputItems.length; i += 1) {
+        const item = inputItems[i];
+        const price = computePrice(resolveValue(amountRaw, ctxFor(state, item, i)), {
+          discountPercent,
+          taxPercent,
+          tipPercent,
+          people,
+        });
+        output.push({ json: { ...item.json, [outputKey]: price } });
+      }
+      return { main: output };
+    }
+
+    case 'core.recipeScale': {
+      const ingredientsRaw = configValue(state, 'ingredients') ?? '';
+      const fromServings = configValue(state, 'fromServings') ?? 4;
+      const toServings = configValue(state, 'toServings') ?? 6;
+      const outputKey = outField(state, 'ingredients');
+      const output: Item[] = [];
+      for (let i = 0; i < inputItems.length; i += 1) {
+        const item = inputItems[i];
+        const scaled = scaleRecipe(resolveValue(ingredientsRaw, ctxFor(state, item, i)), fromServings, toServings);
+        output.push({ json: { ...item.json, [outputKey]: scaled } });
+      }
+      return { main: output };
+    }
+
+    case 'core.cleanText': {
+      const operation = cfgString(state, 'operation', 'tidy');
+      const textRaw = configValue(state, 'text') ?? '';
+      const outputKey = outField(state, 'cleaned');
+      const output: Item[] = [];
+      for (let i = 0; i < inputItems.length; i += 1) {
+        const item = inputItems[i];
+        const cleaned = cleanText(operation, resolveValue(textRaw, ctxFor(state, item, i)));
+        output.push({ json: { ...item.json, [outputKey]: cleaned } });
+      }
+      return { main: output };
+    }
+
+    case 'core.textStats': {
+      const textRaw = configValue(state, 'text') ?? '';
+      const outputKey = outField(state, 'stats');
+      const output: Item[] = [];
+      for (let i = 0; i < inputItems.length; i += 1) {
+        const item = inputItems[i];
+        const stats = textStats(resolveValue(textRaw, ctxFor(state, item, i)));
+        output.push({ json: { ...item.json, [outputKey]: stats } });
+      }
+      return { main: output };
+    }
+
+    case 'core.tally': {
+      const fieldRaw = configValue(state, 'field') ?? '';
+      const ignoreCase = cfgBool(state, 'ignoreCase', true);
+      const max = cfgNumber(state, 'max', 10);
+      const values: unknown[] = [];
+      const maxValues = 100000;
+      for (let i = 0; i < inputItems.length && values.length < maxValues; i += 1) {
+        const resolved = resolveValue(fieldRaw, ctxFor(state, inputItems[i], i));
+        if (Array.isArray(resolved)) {
+          for (const entry of resolved) {
+            if (values.length >= maxValues) break;
+            values.push(entry);
+          }
+        } else {
+          values.push(resolved);
+        }
+      }
+      return { main: tallyValues(values, { ignoreCase, max }).map((entry) => ({ json: { ...entry } })) };
     }
 
     case 'core.crypto': {

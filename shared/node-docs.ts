@@ -459,6 +459,21 @@ const DOC_TEXT: Record<string, NodeDocText> = {
     ],
     keywords: ['first value', 'coalesce', 'fallback', 'default', 'first', 'empty', 'missing', 'pick', 'logic'],
   },
+  'logic.pick': {
+    group: 'Logic',
+    summary: 'Pick random items from the incoming list.',
+    howItWorks:
+      'Takes the incoming items as candidates and returns a random selection. Each input item is one choice; split a list into items first with Split Out. How many to pick sets the count (1 to 50). With No repeats on, each item appears at most once and asking for more items than the list holds returns the whole list in random order; turn it off to allow repeats. A Repeatable key makes picks repeat for the same list. Leave it blank for true random picks from secure Web Crypto randomness.',
+    code:
+      'shared/everyday-random.ts pickItems() uses a Fisher-Yates shuffle with crypto.getRandomValues when no seed is set, or a seeded sfc32 generator for a repeatable order. server/engine.ts case "logic.pick" passes inputItems, count, unique, and seed, then returns the picked items unchanged in main. It runs offline in both editions.',
+    outputs: 'main: the randomly chosen items, unchanged.',
+    tips: [
+      'Use it to pick a dinner, assign chores, or draw a giveaway winner from a list of items.',
+      'Add a repeatable key like friday-dinner to get the same pick while testing.',
+      'Turn off No repeats when the same item may be picked more than once.',
+    ],
+    keywords: ['random', 'pick', 'choose', 'shuffle', 'raffle', 'winner', 'dinner', 'chore', 'logic'],
+  },
 
   /* --------------------------------- Core --------------------------------- */
   'core.http': {
@@ -846,6 +861,141 @@ const DOC_TEXT: Record<string, NodeDocText> = {
     outputs: 'main: each item plus the result in outputField (default "date").',
     tips: ['Set a workflow timezone and locale to localize month and weekday names.', 'Add days then Format to build due dates.'],
     keywords: ['date', 'time', 'format', 'now', 'add', 'timestamp'],
+  },
+  'core.units': {
+    group: 'Core',
+    summary: 'Convert common units for cooking, travel, and home.',
+    howItWorks:
+      'Reads the value as a number (currency symbols and commas are fine), converts it with the chosen preset, and rounds to the Decimal places setting (0 to 6, default 2). The converted number goes into outputField, and the target unit name is saved in unit. Presets cover temperature, length, weight, volume, and cooking measures such as cups, tablespoons, and teaspoons. Unknown presets or non-numeric values stop the step with a clear error.',
+    code:
+      'shared/everyday-units.ts convertUnit() holds the 20 fixed conversion rates and rounding. server/engine.ts case "core.units" resolves value per item, calls convertUnit(), and writes result and unit. No network calls are made; both editions share the engine.',
+    outputs: 'main: each item plus the converted number in outputField (default "result") and the target unit in unit.',
+    tips: [
+      'Use it to turn oven temperatures between °F and °C or change a recipe from cups to milliliters.',
+      'Set Decimal places to 0 for whole numbers or 3 for more precision.',
+      'Use Recipe Scaler when you need to change serving sizes and keep readable fractions.',
+    ],
+    keywords: ['convert', 'units', 'temperature', 'fahrenheit', 'celsius', 'cups', 'ml', 'km', 'miles', 'pounds', 'kg', 'ounces', 'grams', 'liters', 'gallons', 'measurement'],
+  },
+  'core.dateDiff': {
+    group: 'Core',
+    summary: 'Count days and weekdays between two dates.',
+    howItWorks:
+      'Reads the Start date and End date as dates or date-time values and compares their calendar dates in the chosen timezone (the node timezone, then the workflow timezone, then UTC), so daylight saving changes do not add or remove days. The result object has days (signed), businessDays (Monday to Friday only, with the same sign), and a friendly label such as "in 18 days", "today", or "3 days ago". Invalid dates, invalid timezones, and spans over 1,000 years stop the step.',
+    code:
+      'shared/everyday-dates.ts dateDifference() converts both instants to calendar day numbers with Intl.DateTimeFormat parts and counts weekdays from day numbers. server/engine.ts case "core.dateDiff" resolves from and to per item and saves the result in outputField. It runs offline in both editions.',
+    outputs: 'main: each item plus { days, businessDays, label } in outputField (default "difference").',
+    tips: [
+      'Use it for due dates, return windows, birthdays, or how many days since an invoice arrived.',
+      'Set the Start date to {{ $now }} and the End date to a deadline field for a countdown.',
+      'Use businessDays to skip weekends; public holidays are not included.',
+    ],
+    keywords: ['days', 'countdown', 'date difference', 'days until', 'age', 'deadline', 'business days', 'weekdays', 'due date'],
+  },
+  'core.timeZone': {
+    group: 'Core',
+    summary: 'Show a date and time in another time zone.',
+    howItWorks:
+      'Reads the date and time and shows the same moment in the To time zone. Text without an offset, like 2027-03-10 15:00, is read as wall-clock time in the From time zone; text with Z or an offset, Date objects, and timestamps are used as exact moments. Daylight saving changes are handled with Intl time zone data. The Format setting supports YYYY, MM, DD, HH, mm, and ss tokens. Blank or invalid time zone names stop the step.',
+    code:
+      'shared/everyday-dates.ts convertTimeZone() resolves wall-clock times in the source zone with two Intl.DateTimeFormat offset passes, then formats the target zone parts. server/engine.ts case "core.timeZone" resolves value, zones, and format per item and saves the text in outputField. It runs offline in both editions.',
+    outputs: 'main: each item plus the converted date and time text in outputField (default "localTime").',
+    tips: [
+      'Use it to plan a family call or meeting across countries.',
+      'Type the time exactly as the other person would, and set From time zone to their zone.',
+      'Use UTC as the source zone when the input ends in Z.',
+    ],
+    keywords: ['timezone', 'time zone', 'convert time', 'utc', 'gmt', 'local time', 'meeting', 'travel', 'clock'],
+  },
+  'core.extractInfo': {
+    group: 'Core',
+    summary: 'Pull emails, phone numbers, links, amounts, or dates from text.',
+    howItWorks:
+      'Searches the text with fixed, safe patterns for the chosen kind of detail. Emails, phone numbers, web links, money amounts, and common date formats such as 2027-01-31 or 3/14/2027 are supported. Matches keep their order, duplicates are removed, and each result is trimmed and capped. The node returns at most 50 matches in outputField, or an empty list when nothing matches. Text over 1 MB or an unknown kind stops the step with a clear error.',
+    code:
+      'shared/everyday-text.ts extractDetails() runs bounded regular expressions for each kind and dedupes matches. server/engine.ts case "core.extractInfo" resolves text with resolveValue() per item, calls extractDetails(), and writes the list to outputField. It runs offline in both editions.',
+    outputs: 'main: each item plus a list of unique matches (up to 50) in outputField (default "found"), or an empty list when nothing matches.',
+    tips: [
+      'Use it on a pasted message or web page text to get just the email addresses or links.',
+      'Chain Find Details with Send Email or HTTP Request to use the first match.',
+      'Check phone and date matches before using them in important steps; formats vary by country.',
+    ],
+    keywords: ['extract', 'find', 'email', 'phone', 'link', 'url', 'amount', 'price', 'date', 'details', 'parse text', 'regex'],
+  },
+  'core.priceCalc': {
+    group: 'Core',
+    summary: 'Apply discount, tax, and tip, then split a bill.',
+    howItWorks:
+      'Reads the Amount (numbers with currency symbols or commas are fine), applies the Discount % first, then calculates Tax % and Tip % on the discounted amount. Every money value is rounded to cents at each step. Total is the discounted amount plus tax and tip, and perPerson divides Total by Split between, rounded to cents. Percentages must be 0 to 100 and people must be a whole number from 1 to 10,000; other values stop the step.',
+    code:
+      'shared/everyday-money.ts computePrice() parses amounts and percentages, rounds to cents with a round2() helper, and returns the breakdown. server/engine.ts case "core.priceCalc" resolves amount per item, reads the percent and people fields, and stores the result in outputField. It runs offline in both editions.',
+    outputs: 'main: each item plus { amount, discount, tax, tip, total, perPerson, people } in outputField (default "price").',
+    tips: [
+      'Use it for restaurant bills, shared rent, or sale prices with tax.',
+      'Set Split between to the number of people sharing the bill.',
+      'Set Discount %, Tax %, or Tip % to 0 to skip that part.',
+    ],
+    keywords: ['tip', 'bill', 'split', 'discount', 'tax', 'total', 'price', 'receipt', 'restaurant', 'cost', 'money', 'budget'],
+  },
+  'core.recipeScale': {
+    group: 'Core',
+    summary: 'Scale ingredient amounts to a new serving count.',
+    howItWorks:
+      'Multiplies the number at the start of each ingredient line by New servings divided by Current servings. Whole numbers, decimals, simple fractions, mixed numbers like 1 1/2, and unicode fractions like ½ are understood. The rest of each line stays the same, so units and notes are kept. Results are formatted as readable fractions when close to a common fraction and as decimals otherwise. Lines without a leading number stay unchanged. Lists over 500 lines or servings that are not positive stop the step.',
+    code:
+      'shared/everyday-units.ts scaleRecipe() parses leading quantities, applies the serving ratio, and formats fractions with a gcd() helper. server/engine.ts case "core.recipeScale" resolves ingredients per item and saves the scaled text in outputField. It runs offline in both editions.',
+    outputs: 'main: each item plus the scaled ingredient text in outputField (default "ingredients").',
+    tips: [
+      'Paste one ingredient per line from a recipe, then set Current and New servings.',
+      'Use 1 1/2 or 1-1/2 for mixed numbers and ½ for unicode fractions.',
+      'Check the result before cooking; unusual quantities fall back to two decimal places.',
+    ],
+    keywords: ['recipe', 'servings', 'cooking', 'baking', 'scale', 'fractions', 'ingredients', 'dinner', 'meal'],
+  },
+  'core.cleanText': {
+    group: 'Core',
+    summary: 'Fix spacing, quotes, and case in copied text.',
+    howItWorks:
+      'Tidy normalizes line endings, turns non-breaking spaces into spaces, straightens smart quotes, replaces ellipses with three dots, removes extra spaces, trims lines, and limits blank lines. Title Case capitalizes the main words in each line and keeps small words lowercase unless they start or end the line. Sentence case lowercases text and capitalizes each sentence. URL slug removes accents, lowercases text, and joins words with dashes. Text over 1 MB or an unknown operation stops the step.',
+    code:
+      'shared/everyday-text.ts cleanText() handles tidy, titleCase, sentenceCase, and slug with bounded string operations. server/engine.ts case "core.cleanText" resolves text per item and writes the cleaned result to outputField. It runs offline in both editions.',
+    outputs: 'main: each item plus the cleaned text in outputField (default "cleaned").',
+    tips: [
+      'Use Tidy on text copied from PDFs, emails, or web pages before you save or send it.',
+      'Use Title Case for headings and names, or URL slug for page links.',
+      'Acronyms like PDF and USA stay uppercase.',
+    ],
+    keywords: ['clean', 'tidy', 'title case', 'sentence case', 'slug', 'spacing', 'quotes', 'copy paste', 'format text'],
+  },
+  'core.textStats': {
+    group: 'Core',
+    summary: 'Count words, characters, and reading time.',
+    howItWorks:
+      'Counts characters, characters without spaces, words separated by spaces, sentences split on periods, question marks, and exclamation marks, and paragraphs separated by blank lines. Reading time assumes 200 words per minute and rounds up to whole minutes, with 0 for empty text. The counts are saved as an object in outputField. Text over 1 MB stops the step.',
+    code:
+      'shared/everyday-text.ts textStats() counts with simple string splits and a 1 MB cap. server/engine.ts case "core.textStats" resolves text per item and saves the object in outputField. It runs offline in both editions.',
+    outputs: 'main: each item plus { characters, charactersNoSpaces, words, sentences, paragraphs, readingMinutes } in outputField (default "stats").',
+    tips: [
+      'Use it to check a social post, essay, or newsletter against a length goal.',
+      'Send the readingMinutes value in a message so readers know how long it takes.',
+      'Words are counted by spaces, so very long unbroken text counts as one word.',
+    ],
+    keywords: ['word count', 'words', 'characters', 'reading time', 'length', 'count words', 'essay', 'post', 'stats', 'text'],
+  },
+  'core.tally': {
+    group: 'Core',
+    summary: 'Count how often each value appears in a list.',
+    howItWorks:
+      'Resolves Value to count for every input item. A field that holds a list counts each entry separately. Empty values are skipped, and capital letters are ignored by default, so Milk and milk count together. The node returns one item per distinct value with value, count, and percent of the total, sorted by count from highest to lowest; ties keep first-seen order. Most values to keep limits the output, and 0 keeps everything.',
+    code:
+      'shared/everyday-money.ts tallyValues() groups values in a Map, sorts by count, and calculates percent shares. server/engine.ts case "core.tally" resolves the field per item, flattens list values, and emits one item per group in main. It runs offline in both editions.',
+    outputs: 'main: one item per distinct value with value, count, and percent, sorted by count.',
+    tips: [
+      'Use it on a list of votes, shopping items, tags, or survey answers.',
+      'Point Value to count at {{ $json.items }} when one field holds a list.',
+      'Set Most values to keep to 0 when you need every value.',
+    ],
+    keywords: ['count', 'tally', 'frequency', 'how many', 'votes', 'poll', 'repeats', 'duplicates', 'shopping list', 'inventory'],
   },
   'core.crypto': {
     group: 'Core',

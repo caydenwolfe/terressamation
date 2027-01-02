@@ -576,6 +576,89 @@ const SIMPLE_CASES: SimpleCase[] = [
       expect(JSON.stringify(mainJson(step).flags)).toContain('email');
     },
   },
+  {
+    type: 'logic.pick',
+    config: { count: 1, unique: true, seed: 'everyday' },
+    check: (execution) => {
+      expect(execution.output).toHaveLength(1);
+      expect(JSON.stringify(execution.output)).toContain(CANARY);
+    },
+  },
+  {
+    type: 'core.units',
+    config: { value: '{{ $json.score }}', preset: 'kg-to-lb', decimals: 2, outputField: 'result' },
+    check: (_execution, step) => {
+      expect(mainJson(step).result).toBe(132.28);
+      expect(mainJson(step).unit).toBe('pounds');
+    },
+  },
+  {
+    type: 'core.dateDiff',
+    config: { from: '2027-01-02', to: '2027-01-20', timezone: 'UTC', outputField: 'difference' },
+    check: (_execution, step) => {
+      const diff = mainJson(step).difference as { days?: number; label?: string };
+      expect(diff?.days).toBe(18);
+      expect(diff?.label).toBe('in 18 days');
+    },
+  },
+  {
+    type: 'core.timeZone',
+    config: {
+      value: '2027-03-10T15:00',
+      fromZone: 'America/New_York',
+      toZone: 'Europe/Paris',
+      format: 'YYYY-MM-DD HH:mm',
+      outputField: 'localTime',
+    },
+    check: (_execution, step) => expect(mainJson(step).localTime).toBe('2027-03-10 21:00'),
+  },
+  {
+    type: 'core.extractInfo',
+    config: { text: '{{ $json.text }}', find: 'emails', outputField: 'found' },
+    check: (_execution, step) => expect(mainJson(step).found).toEqual(['ada@example.com']),
+  },
+  {
+    type: 'core.priceCalc',
+    config: { amount: '{{ $json.score }}', discountPercent: 10, taxPercent: 8, tipPercent: 20, people: 4, outputField: 'price' },
+    check: (_execution, step) => {
+      const price = mainJson(step).price as { total?: number; perPerson?: number };
+      expect(price?.total).toBe(69.12);
+      expect(price?.perPerson).toBe(17.28);
+    },
+  },
+  {
+    type: 'core.recipeScale',
+    config: { ingredients: '1 1/2 cups flour\n2 eggs', fromServings: 2, toServings: 3, outputField: 'ingredients' },
+    check: (_execution, step) => expect(mainJson(step).ingredients).toBe('2 1/4 cups flour\n3 eggs'),
+  },
+  {
+    type: 'core.cleanText',
+    config: { operation: 'slug', text: '{{ $json.name }}', outputField: 'cleaned' },
+    check: (_execution, step) => {
+      const cleaned = String(mainJson(step).cleaned);
+      expect(cleaned).toMatch(/^[a-z0-9-]+$/);
+      expect(cleaned).toContain('ada');
+    },
+  },
+  {
+    type: 'core.textStats',
+    config: { text: '{{ $json.text }}', outputField: 'stats' },
+    check: (_execution, step) => {
+      const stats = mainJson(step).stats as { words?: number; readingMinutes?: number };
+      expect(stats?.words).toBeGreaterThan(0);
+      expect(stats?.readingMinutes).toBeGreaterThanOrEqual(1);
+    },
+  },
+  {
+    type: 'core.tally',
+    config: { field: '{{ $json.items }}', ignoreCase: true, max: 10 },
+    check: (execution) => {
+      expect(execution.output).toHaveLength(2);
+      const first = execution.output[0]?.json as { value?: string; count?: number };
+      expect(String(first?.value)).toContain(CANARY);
+      expect(first?.count).toBe(1);
+    },
+  },
 ];
 
 const DEDICATED_LOCAL_TYPES = [
