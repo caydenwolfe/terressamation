@@ -84,7 +84,7 @@ Auth errors:
 
 Keep keys out of source control and logs. Give each script the narrowest scopes it needs, set an expiry when you can, and revoke keys you no longer use.
 
-API keys authenticate `/api/v1` only. They do not unlock the studio UI or internal `/api` routes, and they do not bypass webhook header-token auth, form validation, or Live/draft checks.
+API keys authenticate `/api/v1` only. They do not unlock the studio UI or internal `/api` routes, and they do not bypass webhook header-token auth, form validation, or Live/draft checks. The server checks the API key and scope before it parses the JSON body, so a missing, invalid, or expired key gets `401` even when the body is malformed or larger than 2 MB.
 
 > **Treat API keys as confidential credentials.** A key can read, change, or run workflows within its scopes, and read run history with `read`. Workflow responses include node configs as saved, including tokens, passwords, URLs, and body text typed directly into node fields. Use saved Connections for secrets instead of typing them into nodes, prefer read-only or short-lived keys for scripts, revoke keys you no longer need, and keep keys out of logs and source control. In the browser edition, local API keys only gate the in-browser `/api/v1` demo routes and the **Try it locally** console; any code running in the same page can call the local backend directly, so local keys are not a security boundary.
 
@@ -338,7 +338,7 @@ ANY|GET|POST|PUT|PATCH|DELETE /api/webhooks/<path>
 - Unknown path: `404`. Wrong method: `405`.
 - On success: `200` with `{ ok, executionId, workflow, durationMs, output }`. A failed run returns `500` with `{ ok: false, executionId, workflow, durationMs, error: "The webhook workflow failed." }`. Full error details stay in the studio run record, not in the public response. If the request itself cannot be processed (for example, a size limit or unexpected server error), the response is a generic `500` error.
 - If the workflow has a **Respond to Webhook** step, its configured status, headers, and body are returned instead. Once headers are sent, Terressamation cannot change them, so response nodes should run last.
-- CORS is open (`Access-Control-Allow-Origin: *`) for browser callers.
+- CORS is open (`Access-Control-Allow-Origin: *`) for browser callers. CORS preflight for a Live webhook also allows the custom auth header name and the custom HMAC signature header name configured on that webhook, in addition to the default headers (`Content-Type`, `Authorization`, `X-API-Key`, `X-Webhook-Token`, and `X-Terressamation-Signature`).
 
 ```bash
 curl -s -X POST http://localhost:3000/api/webhooks/support-triage \

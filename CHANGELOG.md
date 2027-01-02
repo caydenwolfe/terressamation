@@ -12,6 +12,8 @@ All notable changes to Terressamation are recorded here. The format follows [Kee
 
 ### Security
 
+- **API key check before body parsing.** `/api/v1` keys and scopes are now checked before the JSON body parser runs. Missing, invalid, or expired keys get `401` on malformed or oversized bodies; requests with a valid key still get `400` for malformed JSON and `413` over 2 MB.
+- **Custom webhook headers in CORS preflight.** `OPTIONS /api/webhooks/<path>` now allows the custom auth header name and HMAC signature header name configured on Live webhooks for that path, so browser callers can pass preflight. Invalid header names are ignored.
 - **Dev API loopback.** The API started by `npm run dev` now binds `127.0.0.1` by default instead of `0.0.0.0`; set `API_HOST` to opt in to another address. Production still binds `0.0.0.0` (or `HOST`).
 - **Stricter data-file deny lists.** `.gitignore`, `.dockerignore`, the Vite dev server, and the web build check now cover `folders.json`, `custom-nodes.json`, `schedules.json`, `audit-log.json`, `webhook-log.json`, `public-limits.json`, and `retention.json`. Older copies of `access-key.txt` and `audit-log.json` are tightened to owner-only permissions on startup.
 - **Server serves `/.well-known/security.txt`.** The static server edition returns the security contact file instead of 404, and returns 404 for extensionless tool files such as `/Dockerfile` instead of the app shell.

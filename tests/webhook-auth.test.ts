@@ -395,6 +395,34 @@ describe('server webhook authentication', () => {
     expect(preflight.status).toBe(204);
     expect(String(preflight.headers['access-control-allow-headers'])).toContain('X-Terressamation-Signature');
     expect(String(preflight.headers['access-control-allow-headers'])).toContain('Authorization');
+
+    await createActiveWorkflow('Custom CORS header hook', {
+      path: 'cors-custom-hook',
+      method: 'POST',
+      auth: 'header',
+      authHeader: 'X-Custom-Hook-Token',
+      authToken: 'cors-secret-token',
+    });
+    await createActiveWorkflow('Custom CORS signature hook', {
+      path: 'cors-custom-hook',
+      method: 'POST',
+      auth: 'hmac',
+      hmacSecret: 'cors-secret-signing-key',
+      hmacHeader: 'X-Custom-Hook-Signature',
+    });
+    const custom = await request(app)
+      .options('/api/webhooks/cors-custom-hook')
+      .set('Origin', 'https://app.example')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'x-custom-hook-token, x-custom-hook-signature');
+    expect(custom.status).toBe(204);
+    const allowed = String(custom.headers['access-control-allow-headers']);
+    expect(allowed).toContain('X-Custom-Hook-Token');
+    expect(allowed).toContain('X-Custom-Hook-Signature');
+
+    // Custom headers configured on another path do not widen this path's preflight.
+    const other = await request(app).options('/api/webhooks/any-hook');
+    expect(String(other.headers['access-control-allow-headers'])).not.toContain('X-Custom-Hook-Token');
   });
 
   it('keeps open webhooks working', async () => {

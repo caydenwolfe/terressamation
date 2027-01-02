@@ -543,13 +543,49 @@ function safeEqual(a: string, b: string): boolean {
   return left.equals(right);
 }
 
-function allowCors(res: Response): void {
+const CORS_HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const BASE_CORS_HEADERS = [
+  'Content-Type',
+  'Authorization',
+  'X-API-Key',
+  'X-Webhook-Token',
+  'X-Terressamation-Signature',
+];
+
+function allowCors(res: Response, extraHeaders: readonly string[] = []): void {
+  const allowed = [...BASE_CORS_HEADERS];
+  const seen = new Set(allowed.map((name) => name.toLowerCase()));
+  for (const raw of extraHeaders) {
+    const name = String(raw ?? '').trim();
+    if (!name || name.length > 80 || !CORS_HEADER_NAME_RE.test(name)) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    allowed.push(name);
+    if (allowed.length >= 50) break;
+  }
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, X-API-Key, X-Webhook-Token, X-Terressamation-Signature',
-  );
+  res.setHeader('Access-Control-Allow-Headers', allowed.join(', '));
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+}
+
+/** Custom auth and signature header names configured on Live webhooks for this path. */
+function webhookCorsHeaders(store: Store, token: string): string[] {
+  if (!token) return [];
+  const names: string[] = [];
+  for (const workflow of store.listWorkflows()) {
+    if (!workflow.active) continue;
+    for (const node of workflow.nodes) {
+      if (node.type !== 'trigger.webhook' || node.disabled) continue;
+      if (cleanPath(node.config.path) !== token) continue;
+      const auth = String(node.config.auth ?? 'none');
+      if (auth === 'header') {
+        names.push(String(node.config.authHeader ?? 'X-Webhook-Token').trim());
+      }
+      if (auth === 'hmac') names.push(normalizeHmacHeaderName(node.config.hmacHeader));
+    }
+  }
+  return names;
 }
 
 function cleanPath(value: unknown): string {
@@ -991,6 +1027,71 @@ export function createApp(store: Store, options: AppOptions = {}): express.Expre
       res.status(403).json({ error: 'Cross-origin requests are not allowed on studio routes.' });
       return;
     }
+    next();
+  });
+
+  /* -------------------------- Public API v1 key auth ---------------------- */
+  // Check the API key before any JSON body parser runs, so unauthenticated
+  // requests get 401 before the body is read or size-checked.
+  const recordFailedApiAuth = (req: Request, res: Response, detail: string): void => {
+    try {
+      const limit = limiter.hit('audit-auth-fail', RATE_RULES.authAuditFail, clientIp(req));
+      if (!limit.allowed) return;
+    } catch {
+      return;
+    }
+    const auditPath = req.originalUrl.split('?')[0].slice(0, 100);
+    recordAudit(
+      res,
+      {
+        event: 'auth.failed',
+        outcome: 'failure',
+        targetType: 'api',
+        targetName: `${req.method} ${auditPath}`,
+        detail,
+      },
+      'api_key',
+    );
+  };
+  app.use('/api/v1', (req, res, next) => {
+    let raw = '';
+    const authorization = req.headers.authorization;
+    if (typeof authorization === 'string' && /^Bearer\s+/i.test(authorization)) {
+      raw = authorization.replace(/^Bearer\s+/i, '').trim();
+    }
+    if (!raw) {
+      const header = req.headers['x-api-key'];
+      raw = Array.isArray(header) ? header[0] ?? '' : header ?? '';
+    }
+    const auth = store.checkApiKey(raw);
+    const auditPath = req.originalUrl.split('?')[0].slice(0, 100);
+    if (!auth.meta) {
+      if (auth.expired) {
+        recordFailedApiAuth(req, res, 'API key has expired.');
+        res.status(401).json({ error: 'This API key has expired.' });
+        return;
+      }
+      recordFailedApiAuth(req, res, 'Missing or invalid API key.');
+      res.status(401).json({ error: 'Missing or invalid API key. Create a key under Developers.' });
+      return;
+    }
+    const scope = requiredV1Scope(req.method, req.path);
+    if (!auth.meta.scopes.includes(scope)) {
+      recordAudit(
+        res,
+        {
+          event: 'auth.failed',
+          outcome: 'failure',
+          targetType: 'api',
+          targetName: `${req.method} ${auditPath}`,
+          detail: `API key does not have the "${scope}" scope.`,
+        },
+        'api_key',
+      );
+      res.status(403).json({ error: `This API key does not have the "${scope}" scope.` });
+      return;
+    }
+    res.locals.apiKey = auth.meta;
     next();
   });
 
@@ -1648,11 +1749,19 @@ export function createApp(store: Store, options: AppOptions = {}): express.Expre
 
   /* -------------------------------- Webhooks ----------------------------- */
   app.use('/api/webhooks', async (req, res) => {
-    allowCors(res);
     if (req.method === 'OPTIONS') {
+      let token = cleanPath(req.path);
+      try {
+        token = decodeURIComponent(token);
+      } catch {
+        token = '';
+      }
+      // Browser callers need the custom auth and signature header names configured on this webhook.
+      allowCors(res, webhookCorsHeaders(store, token));
       res.status(204).end();
       return;
     }
+    allowCors(res);
     const method = req.method.toUpperCase();
     let token = cleanPath(req.path);
     let logged = false;
@@ -2081,68 +2190,6 @@ export function createApp(store: Store, options: AppOptions = {}): express.Expre
   );
 
   /* ------------------------------ Public API v1 -------------------------- */
-  const recordFailedApiAuth = (req: Request, res: Response, detail: string): void => {
-    try {
-      const limit = limiter.hit('audit-auth-fail', RATE_RULES.authAuditFail, clientIp(req));
-      if (!limit.allowed) return;
-    } catch {
-      return;
-    }
-    const auditPath = req.originalUrl.split('?')[0].slice(0, 100);
-    recordAudit(
-      res,
-      {
-        event: 'auth.failed',
-        outcome: 'failure',
-        targetType: 'api',
-        targetName: `${req.method} ${auditPath}`,
-        detail,
-      },
-      'api_key',
-    );
-  };
-  app.use('/api/v1', (req, res, next) => {
-    let raw = '';
-    const authorization = req.headers.authorization;
-    if (typeof authorization === 'string' && /^Bearer\s+/i.test(authorization)) {
-      raw = authorization.replace(/^Bearer\s+/i, '').trim();
-    }
-    if (!raw) {
-      const header = req.headers['x-api-key'];
-      raw = Array.isArray(header) ? header[0] ?? '' : header ?? '';
-    }
-    const auth = store.checkApiKey(raw);
-    const auditPath = req.originalUrl.split('?')[0].slice(0, 100);
-    if (!auth.meta) {
-      if (auth.expired) {
-        recordFailedApiAuth(req, res, 'API key has expired.');
-        res.status(401).json({ error: 'This API key has expired.' });
-        return;
-      }
-      recordFailedApiAuth(req, res, 'Missing or invalid API key.');
-      res.status(401).json({ error: 'Missing or invalid API key. Create a key under Developers.' });
-      return;
-    }
-    const scope = requiredV1Scope(req.method, req.path);
-    if (!auth.meta.scopes.includes(scope)) {
-      recordAudit(
-        res,
-        {
-          event: 'auth.failed',
-          outcome: 'failure',
-          targetType: 'api',
-          targetName: `${req.method} ${auditPath}`,
-          detail: `API key does not have the "${scope}" scope.`,
-        },
-        'api_key',
-      );
-      res.status(403).json({ error: `This API key does not have the "${scope}" scope.` });
-      return;
-    }
-    res.locals.apiKey = auth.meta;
-    next();
-  });
-
   app.get('/api/v1', (_req, res) => {
     res.json({
       name: 'Terressamation API',

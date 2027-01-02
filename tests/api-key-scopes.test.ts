@@ -244,6 +244,39 @@ describe('server API key scopes and expiry', () => {
     expect((await request(legacyApp).get('/api/v1/workflows').set('Authorization', `Bearer ${raw}`)).status).toBe(200);
     expect((await request(legacyApp).post('/api/v1/workflows').set('Authorization', `Bearer ${raw}`).send({ name: 'Legacy write' })).status).toBe(201);
   });
+
+  it('checks the API key before parsing the JSON body', async () => {
+    const missing = await request(app)
+      .post('/api/v1/workflows')
+      .set('Content-Type', 'application/json')
+      .send('{"name": ');
+    expect(missing.status).toBe(401);
+    expect(missing.body.error).toBe('Missing or invalid API key. Create a key under Developers.');
+
+    const invalid = await request(app)
+      .post('/api/v1/workflows')
+      .set('Authorization', 'Bearer trm_wrong')
+      .set('Content-Type', 'application/json')
+      .send('{"name": ');
+    expect(invalid.status).toBe(401);
+
+    const { key } = await createServerKey({ name: 'Parser check' });
+    const malformed = await request(app)
+      .post('/api/v1/workflows')
+      .set('X-API-Key', key)
+      .set('Content-Type', 'application/json')
+      .send('{"name": ');
+    expect(malformed.status).toBe(400);
+    expect(malformed.body).toEqual({ error: 'Invalid JSON body.' });
+
+    const huge = await request(app)
+      .post('/api/v1/workflows')
+      .set('X-API-Key', key)
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ name: 'x', description: 'a'.repeat(2 * 1024 * 1024 + 1000) }));
+    expect(huge.status).toBe(413);
+    expect(huge.body.error).toBe('Request body is too large (2 MB max).');
+  });
 });
 
 describe('browser API key scopes and expiry', () => {
